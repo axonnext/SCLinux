@@ -1,0 +1,18 @@
+# What Cargo and packaging/build.sh make
+/target/
+
+# Reports and exports of a test
+/*.axn2
+!/demo-sample_report.axn2
+/Cleanup-Scan-*.txt
+/Disk-Atlas-*.txt
+/Combined-Scan-*.txt
+/AXON-Document-*.txt
+/spaceclarity-result-*.png
+
+# Files of the desktop and of editors
+.directory
+*~
+*.swp
+.DS_Store
+Thumbs.db
