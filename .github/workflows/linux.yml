@@ -1,0 +1,62 @@
+name: SpaceClarity Linux packages and checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux:
+    # The packages also have to run on Ubuntu 22.04. GitHub ends its own Ubuntu 22.04 in April 2027, so a
+    # step below checks which C library they need.
+    runs-on: ubuntu-24.04
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
+      # The tests need no debug information. Without it they build with far less memory and disk space.
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6, including #2527
+        with:
+          persist-credentials: false
+      - name: Install the build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            build-essential pkg-config libfontconfig-dev fonts-dejavu-core \
+            btrfs-progs rpm desktop-file-utils libxml2-utils xvfb xauth
+      - name: Install the pinned toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy --no-self-update
+      - name: Check the format, the libraries and their licence texts
+        run: |
+          cargo fmt --check
+          bash .github/workflows/check-duplicates.sh
+      - name: Check the code
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Run all tests
+        run: cargo test --locked
+      - name: Run the tests of compression on a Btrfs drive
+        run: |
+          truncate --size 1G "$RUNNER_TEMP/btrfs"
+          mkfs.btrfs --quiet "$RUNNER_TEMP/btrfs"
+          sudo mkdir /mnt/btrfs
+          sudo mount -o loop "$RUNNER_TEMP/btrfs" /mnt/btrfs
+          sudo install --directory --owner "$USER" /mnt/btrfs/tests
+          TMPDIR=/mnt/btrfs/tests cargo test --locked --bin spaceclarity -- compact compress
+      - name: Build the packages
+        run: bash packaging/build.sh
+      - name: Check that the packages run on Ubuntu 22.04 and Debian 12
+        run: |
+          needs=$(dpkg-deb --field target/packages/SpaceClarity-*.deb Depends | sed -n 's/.*libc6 (>= \([0-9.]*\)).*/\1/p')
+          echo "The packages need glibc $needs. Ubuntu 22.04 has 2.35."
+          dpkg --compare-versions "$needs" le 2.35
+      - name: Install, open and remove SpaceClarity
+        env:
+          DISPOSABLE: "yes"
+        run: bash tests/check-package.sh target/packages/*.deb
+      - name: Upload the packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: spaceclarity-linux-x64
+          path: target/packages/SpaceClarity-*
+          if-no-files-found: error
