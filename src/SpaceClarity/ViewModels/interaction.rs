@@ -431,6 +431,15 @@ fn check() {
             w.window().dispatch_event(event);
         }
     };
+    // Where something beside a heading is depends on the font of the computer,
+    // so this tries along the line.
+    let seek = |from: u16, to: u16, y: f32, there: &dyn Fn() -> bool| {
+        let found = (from..to).step_by(7).any(|x| {
+            click(x.into(), y);
+            there()
+        });
+        assert!(found, "nothing from {from} to {to} at {y}");
+    };
     let press = |key: slint::platform::Key| {
         let text = slint::SharedString::from(key);
         for event in [
@@ -501,8 +510,8 @@ fn check() {
             assert_eq!(data.get_tbw(), 600);
             data.invoke_action("rating".into(), 1600);
             assert_eq!(data.get_tbw(), 1600);
-            click(388., 167.);
-            assert_eq!((data.get_kind(), data.get_disk()), (1, true));
+            seek(255, 600, 167., &|| data.get_kind() == 1);
+            assert!(data.get_disk());
             assert_eq!(
                 data.get_devices().row_data(0).unwrap(),
                 "/mnt/data   ·   Hard Disk"
@@ -510,8 +519,8 @@ fn check() {
             assert_eq!((data.get_verdict_level(), data.get_tbw()), (2, 0));
             let replaced = data.get_sectors().row_data(0).unwrap();
             assert_eq!((replaced.result.as_str(), replaced.warm), ("8", true));
-            click(255., 167.);
-            assert_eq!((data.get_kind(), data.get_tbw()), (0, 1600));
+            seek(150, 500, 167., &|| data.get_kind() == 0);
+            assert_eq!(data.get_tbw(), 1600);
         }
         if section == GOAL {
             let plan = w.global::<PlannerData>();
@@ -783,8 +792,8 @@ fn check() {
             .detail
             .contains("0 uncertain")
     );
-    click(235., 167.);
-    assert!(a.get_show_issues() && a.get_issue_scope() == 0);
+    seek(150, 500, 167., &|| a.get_show_issues());
+    assert_eq!(a.get_issue_scope(), 0);
     assert_eq!(a.get_issues().row_count(), 4);
     click(1080., 170.);
     click(900., 587.);
@@ -1011,8 +1020,7 @@ fn check() {
         }
     };
     let place = |row: usize| c.get_places().row_data(row).unwrap();
-    click(335., 169.);
-    assert_eq!(plan.get_mode(), 1);
+    seek(150, 600, 169., &|| plan.get_mode() == 1);
     assert!(!c.get_searched() && c.get_places().row_count() == 0);
     assert_eq!(plan.get_selected(), "0 B");
     assert!(plan.get_warning() && !c.get_can_review());
@@ -1140,8 +1148,8 @@ fn check() {
     let c = w.global::<CostData>();
     let way = |row: usize| c.get_ways().row_data(row).unwrap();
     assert!(!plan.get_comparing());
-    click(403., 167.);
-    assert!(plan.get_comparing() && c.get_mapped());
+    seek(150, 700, 167., &|| plan.get_comparing());
+    assert!(c.get_mapped());
     assert_eq!(c.get_heading(), "Cost over 3 years");
     assert!(
         c.get_summary()
