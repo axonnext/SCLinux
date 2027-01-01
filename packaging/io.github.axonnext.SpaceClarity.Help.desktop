@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=SpaceClarity Help
+Name[fr]=Aide de SpaceClarity
+Name[de]=SpaceClarity-Hilfe
+Name[es]=Ayuda de SpaceClarity
+Name[pt_BR]=Ajuda do SpaceClarity
+Name[vi]=Trợ giúp SpaceClarity
+Name[tr]=SpaceClarity Yardımı
+Name[ru]=Справка SpaceClarity
+Name[ja]=SpaceClarity ヘルプ
+Name[zh_CN]=SpaceClarity 帮助
+Name[ko]=SpaceClarity 도움말
+Exec=xdg-open /usr/share/doc/spaceclarity/SpaceClarity-Help.html
+TryExec=spaceclarity
+Icon=io.github.axonnext.SpaceClarity
+Terminal=false
+Categories=System;Filesystem;Documentation;

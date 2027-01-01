@@ -1,0 +1,145 @@
+axondoc{
+  document_type: "spaceclarity/scan-report"
+  data: {
+    schema: 1
+    created: ^2026-12-05T17:54:48-06:00
+    findings: [
+      {
+        id: "temp"
+        label: "Temporary files"
+        group: "Temporary"
+        path: "/tmp"
+        bytes: 680000000
+        files: 1210
+      }
+      {
+        id: "browser"
+        label: "Firefox"
+        group: "Browsers"
+        path: "/home/demo/.cache/mozilla/firefox"
+        bytes: 1780000000
+        files: 4250
+      }
+      {
+        id: "apps"
+        label: "Discord"
+        group: "Applications"
+        path: "/home/demo/.config/discord/Cache"
+        bytes: 490000000
+        files: 303
+      }
+      {
+        id: "crash"
+        label: "Crash dumps"
+        group: "Crash reports"
+        path: "/var/crash"
+        bytes: 144000000
+        files: 3
+      }
+      {
+        id: "gpu"
+        label: "Mesa"
+        group: "Shader caches"
+        path: "/home/demo/.cache/mesa_shader_cache"
+        bytes: 2600000000
+        files: 316
+      }
+      {
+        id: "download"
+        label: "Old installer"
+        group: "Downloads"
+        path: "/home/demo/Downloads/example.deb"
+        bytes: 730000000
+        files: 1
+      }
+      {
+        id: "steam"
+        label: "Example game"
+        group: "Steam games"
+        path: "/games/steamapps/common/Example"
+        bytes: 13280000000
+        files: 1
+      }
+    ]
+    space_map: {
+      root: "/"
+      bytes: 86100000000
+      files: 20700
+      coverage: {
+        links: 0
+        metadata: 0
+        denied: 0
+        busy: 0
+        changed: 0
+        cloud: 0
+        other: 0
+        compacted: 0
+      }
+      skipped: 0
+      truncated: false
+      used_bytes: 87690000000
+      folders: [
+        {
+          path: "/"
+          bytes: 86100000000
+          files: 20700
+        }
+        {
+          path: "/home"
+          bytes: 46000000000
+          files: 11000
+        }
+        {
+          path: "/home/demo"
+          bytes: 46000000000
+          files: 11000
+        }
+        {
+          path: "/home/demo/Videos"
+          bytes: 33000000000
+          files: 48
+        }
+        {
+          path: "/home/demo/Downloads"
+          bytes: 13000000000
+          files: 10952
+        }
+        {
+          path: "/usr"
+          bytes: 22000000000
+          files: 9497
+        }
+        {
+          path: "/games"
+          bytes: 14000000000
+          files: 200
+        }
+      ]
+      largest: [
+        {
+          path: "/home/demo/Videos/Lake footage.mkv"
+          bytes: 11000000000
+        }
+        {
+          path: "/home/demo/Downloads/Archive.zip"
+          bytes: 7000000000
+        }
+        {
+          path: "/swap.img"
+          bytes: 4100000000
+        }
+        {
+          path: "/games/Example.pak"
+          bytes: 4000000000
+        }
+      ]
+      system_files: [
+        {
+          path: "/swap.img"
+          bytes: 4100000000
+        }
+      ]
+      unreadable: []
+    }
+  }
+}

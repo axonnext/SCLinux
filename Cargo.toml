@@ -1,0 +1,51 @@
+[package]
+name = "spaceclarity"
+version = "0.50.7"
+license = "GPL-3.0-only"
+edition = "2024"
+rust-version = "1.96"
+description = "A native Linux disk analyser and reviewed cleanup utility"
+default-run = "spaceclarity"
+
+[[bin]]
+name = "spaceclarity"
+path = "src/SpaceClarity/main.rs"
+
+# SpaceClarity starts this one with the rights of an administrator.
+[[bin]]
+name = "administrator"
+path = "src/SpaceClarity/administrator.rs"
+test = false
+
+# Uninstall SpaceClarity, a program of its own (see uninstaller/README.md).
+[[bin]]
+name = "uninstall"
+path = "uninstaller/main.rs"
+test = false
+
+[dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+ab_glyph = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_axon = "=1.2.0"
+image = { version = "0.25", default-features = false, features = ["png", "ico"] }
+regex = { version = "=1.13.2", default-features = false, features = ["std", "perf-backtrack", "perf-dfa", "unicode-case", "unicode-perl"] }
+
+slint = { version = "=1.19.1", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2", "accessibility"] }
+
+# The desktop's own file dialogs.
+rfd = "=0.18.0"
+arboard = { version = "=3.7.0", default-features = false, features = ["image-data", "wayland-data-control"] }
+# Talks to the desktop: its notification area, notifications, file manager and drives.
+# Already in the tree through Slint and rfd.
+zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
+# The calls to Linux that Rust's standard library doesn't have.
+libc = "0.2"
+
+[profile.release]
+strip = true
+debug = 0
+
+[build-dependencies]
+slint-build = "=1.19.1"
+resvg = { version = "=0.49.0", default-features = false }

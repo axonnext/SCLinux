@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.axonnext.SpaceClarity</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <name>SpaceClarity</name>
+  <summary>See what fills your drives and choose what to clean</summary>
+  <developer id="io.github.axonnext">
+    <name>Michael Lauzon</name>
+  </developer>
+  <description>
+    <p>
+      SpaceClarity shows what takes up the space on your drives and lets you review every cleanup before
+      anything is removed.
+    </p>
+    <ul>
+      <li>Cleanup finds caches, temporary files, old system files and other leftovers in 16 categories</li>
+      <li>Disk Atlas maps a drive by folder and file type, and as a treemap</li>
+      <li>Duplicates finds files and folders with the same contents</li>
+      <li>Drive Health shows the condition of your SSDs and hard disks</li>
+      <li>Apps shows how large each app is and uninstalls it with its leftovers</li>
+      <li>System turns off entries in the right-click menu and programs that start by themselves</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.axonnext.SpaceClarity.desktop</launchable>
+  <url type="homepage">https://github.com/axonnext/SCLinux</url>
+  <url type="bugtracker">https://github.com/axonnext/SCLinux/issues</url>
+  <provides>
+    <binary>spaceclarity</binary>
+  </provides>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.50.7" date="2027-01-01"/>
+  </releases>
+</component>

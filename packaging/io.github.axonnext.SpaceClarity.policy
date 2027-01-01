@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- What the desktop shows when SpaceClarity needs an administrator. -->
+<policyconfig>
+  <vendor>SpaceClarity</vendor>
+  <icon_name>io.github.axonnext.SpaceClarity</icon_name>
+  <action id="io.github.axonnext.SpaceClarity.administrator">
+    <description>Read and change parts of the system</description>
+    <description xml:lang="fr">Lire et modifier des parties du système</description>
+    <description xml:lang="de">Teile des Systems lesen und ändern</description>
+    <description xml:lang="es">Leer y cambiar partes del sistema</description>
+    <description xml:lang="pt_BR">Ler e alterar partes do sistema</description>
+    <description xml:lang="vi">Đọc và thay đổi các phần của hệ thống</description>
+    <description xml:lang="tr">Sistemin bölümlerini oku ve değiştir</description>
+    <description xml:lang="ru">Чтение и изменение частей системы</description>
+    <description xml:lang="ja">システムの一部の読み取りと変更</description>
+    <description xml:lang="zh_CN">读取和更改系统的部分内容</description>
+    <description xml:lang="ko">시스템의 일부 읽기 및 변경</description>
+    <message>SpaceClarity needs an administrator’s password to read or change parts of the system</message>
+    <message xml:lang="fr">SpaceClarity a besoin du mot de passe d’un administrateur pour lire ou modifier des parties du système</message>
+    <message xml:lang="de">SpaceClarity benötigt das Kennwort eines Administrators, um Teile des Systems zu lesen oder zu ändern</message>
+    <message xml:lang="es">SpaceClarity necesita la contraseña de un administrador para leer o cambiar partes del sistema</message>
+    <message xml:lang="pt_BR">O SpaceClarity precisa da senha de um administrador para ler ou alterar partes do sistema</message>
+    <message xml:lang="vi">SpaceClarity cần mật khẩu của quản trị viên để đọc hoặc thay đổi các phần của hệ thống</message>
+    <message xml:lang="tr">SpaceClarity, sistemin bazı bölümlerini okumak veya değiştirmek için yönetici parolasına ihtiyaç duyuyor</message>
+    <message xml:lang="ru">SpaceClarity нужен пароль администратора, чтобы читать или изменять части системы</message>
+    <message xml:lang="ja">SpaceClarity がシステムの一部を読み取ったり変更したりするには、管理者のパスワードが必要です</message>
+    <message xml:lang="zh_CN">SpaceClarity 需要管理员密码才能读取或更改系统的部分内容</message>
+    <message xml:lang="ko">SpaceClarity가 시스템의 일부를 읽거나 변경하려면 관리자 암호가 필요합니다</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/spaceclarity/administrator</annotate>
+  </action>
+</policyconfig>

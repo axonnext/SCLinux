@@ -1,0 +1,19 @@
+Package: spaceclarity
+Version: @VERSION@
+Architecture: amd64
+Maintainer: Michael Lauzon
+Installed-Size: @SIZE@
+Section: utils
+Priority: optional
+Homepage: https://github.com/axonnext/SCLinux
+Depends: libc6 (>= @GLIBC@), libgcc-s1, libfontconfig1, libdbus-1-3, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, xdg-utils, xdg-desktop-portal-gtk | xdg-desktop-portal-backend | zenity, pkexec | policykit-1
+Recommends: udisks2, zenity
+Description: Disk space analyser and cleanup utility
+ SpaceClarity shows what takes up the space on your drives and lets you review
+ every cleanup before anything is removed. It maps a drive by folder and file
+ type, compares two scans, finds duplicate files and folders, and cleans the
+ caches of browsers, apps, games and development tools.
+ .
+ It also shows the health of your SSDs and hard disks, uninstalls apps with
+ their leftovers, and turns off entries in the right-click menu and programs
+ that start by themselves.

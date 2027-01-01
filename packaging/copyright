@@ -1,0 +1,19 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: SpaceClarity
+Upstream-Contact: Michael Lauzon
+Source: https://github.com/axonnext/SCLinux
+Comment: SpaceClarity contains libraries and fonts by other people. Their notices and licences are in
+ /usr/share/doc/spaceclarity/ThirdParty.txt.
+
+Files: *
+Copyright: 2026-2027 Michael Lauzon
+License: GPL-3.0-only
+ This program is free software: you can redistribute it and/or modify it under the terms of the GNU
+ General Public License as published by the Free Software Foundation, version 3.
+ .
+ This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+ even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ General Public License for more details.
+ .
+ The licence is in /usr/share/doc/spaceclarity/LICENSE, and on Debian systems also in
+ /usr/share/common-licenses/GPL-3.

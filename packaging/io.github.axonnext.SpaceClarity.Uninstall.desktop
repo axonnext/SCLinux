@@ -1,0 +1,22 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Uninstall SpaceClarity
+Name[fr]=Désinstaller SpaceClarity
+Name[de]=SpaceClarity deinstallieren
+Name[es]=Desinstalar SpaceClarity
+Name[pt_BR]=Desinstalar o SpaceClarity
+Name[vi]=Gỡ cài đặt SpaceClarity
+Name[tr]=SpaceClarity’yi Kaldır
+Name[ru]=Удалить SpaceClarity
+Name[ja]=SpaceClarity をアンインストール
+Name[zh_CN]=卸载 SpaceClarity
+Name[ko]=SpaceClarity 제거
+Exec=/usr/libexec/spaceclarity/uninstall
+TryExec=/usr/libexec/spaceclarity/uninstall
+Icon=io.github.axonnext.SpaceClarity
+Terminal=false
+Categories=System;Filesystem;
+StartupNotify=true
+StartupWMClass=io.github.axonnext.SpaceClarity.Uninstall
+SingleMainWindow=true

@@ -1,0 +1,100 @@
+// The window of the uninstaller. It asks once, shows that it is busy, and says
+// how it went.
+import { AppLogo, Btn, Ui } from "../src/SpaceClarity/Controls/common.slint";
+import "../assets/spaceclarity-display.ttf";
+import "../assets/interface.otf";
+export { Ui }
+
+export enum Step { ask, remove, done }
+
+component Words inherits Text {
+    color: Ui.muted; font-size: 14px; wrap: word-wrap;
+}
+
+export component UninstallWindow inherits Window {
+    in property <Step> step;
+    // Where the settings and everything else of this account are.
+    in property <[string]> folders;
+    // Why SpaceClarity is still there.
+    in property <string> problem;
+    callback uninstall();
+    callback leave();
+    // The height that the content needs at its width, once the window has one.
+    // Some desktops make room by themselves. KDE has to be asked, and gives the
+    // window its old height again when that window becomes the active one at the
+    // same moment. So this asks for a while.
+    out property <length> content-height: root.width < root.min-width ? 0px : content.min-height;
+    callback ask-for-height();
+    private property <int> asked;
+    changed content-height => { root.asked = 0; }
+    Timer {
+        interval: 200ms;
+        running: root.height + 1px < root.content-height && root.asked < 25;
+        triggered => {
+            root.asked += 1;
+            root.ask-for-height();
+        }
+    }
+
+    title: Ui.tr("Uninstall SpaceClarity");
+    icon: @image-url("../assets/logo.png");
+    background: Ui.surface;
+    default-font-size: 14px; default-font-family: Ui.font();
+    preferred-width: 560px; min-width: 420px;
+
+    FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape && root.step != Step.remove {
+                root.leave();
+                return accept;
+            }
+            return reject;
+        }
+        content := VerticalLayout {
+            padding: 24px; spacing: 16px;
+            HorizontalLayout {
+                spacing: 16px;
+                AppLogo { width: 48px; height: 48px; }
+                Text {
+                    text: root.step == Step.ask ? Ui.tr("Uninstall SpaceClarity")
+                        : root.step == Step.remove ? Ui.tr("Removing SpaceClarity…")
+                        : Ui.tr("SpaceClarity is uninstalled");
+                    color: Ui.ink; font-size: 21px; font-weight: 700;
+                    vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap;
+                }
+            }
+            if root.step != Step.done : Words {
+                text: Ui.tr("This removes SpaceClarity, its Help and its menu entries for everyone who uses this computer. An administrator’s password is needed.");
+            }
+            Words {
+                text: Ui.tr("Your settings, history and saved reports stay in these folders. A later installation uses them again.");
+            }
+            Rectangle {
+                background: Ui.stripe; border-width: 1px; border-color: Ui.outline; border-radius: 8px;
+                VerticalLayout {
+                    padding: 12px; spacing: 4px;
+                    for folder in root.folders : Words { text: folder; font-size: 13px; color: Ui.ink; wrap: char-wrap; }
+                }
+            }
+            if root.problem != "" : Words { text: root.problem; color: Ui.amber; font-weight: 600; }
+            Rectangle { vertical-stretch: 1; }
+            if root.step == Step.ask : HorizontalLayout {
+                alignment: end; spacing: 12px;
+                Btn {
+                    text: Ui.tr("Cancel");
+                    init => { self.focus(); }
+                    clicked => { root.leave(); }
+                }
+                Btn { text: Ui.tr("Uninstall"); danger: true; clicked => { root.uninstall(); } }
+            }
+            if root.step == Step.done : HorizontalLayout {
+                alignment: end;
+                Btn {
+                    text: Ui.tr("Close"); primary: true;
+                    init => { self.focus(); }
+                    clicked => { root.leave(); }
+                }
+            }
+        }
+    }
+}
