@@ -1,0 +1,1070 @@
+import { WorkBar } from "../Controls/progress.slint";
+import { Ui, Btn, Card, LabelText, FittedText, Mark, Switch, ComboBox, LineEdit, ScrollView, ListView } from "../Controls/common.slint";
+
+import { BlockData, BlockMenu, Blocks, BlockZoom, Boxes } from "blocks.slint";
+import { PlainReader } from "reports.slint";
+
+export struct MapDetail { title: string, value: string, kind: string, advice: string, category: int }
+export struct MapDrive { title: string, chosen: bool }
+export struct MapFolder {
+    title: string, path: string, amount: string, portion: string,
+    fraction: float, entry: int, tint: color,
+    // Whether it may go to the Trash.
+    free: bool,
+}
+export struct MapFile {
+    folder: bool, title: string, advice: string, path: string, directory: string, amount: string, fraction: float, tint: color,
+    free: bool, marked: bool,
+}
+// Something that goes to the Trash.
+export struct MapItem { title: string, detail: string, amount: string }
+
+export global MapData {
+    in-out property <[MapDrive]> drives;
+    in-out property <[MapFolder]> folders;
+    in-out property <[MapFile]> files;
+    in-out property <[MapFolder]> slices;
+    // The slices as a ring, this many pixels wide.
+    pure callback ring([MapFolder], float) -> image;
+    pure callback segment-at([MapFolder], float, float) -> int;
+    in-out property <bool> ready;
+    in-out property <bool> live;
+    in-out property <bool> writing;
+    callback save-report();
+    in-out property <bool> saved;
+    in-out property <bool> at-root;
+    in-out property <bool> can-scan;
+    in-out property <bool> standalone;
+    in-out property <bool> show-text;
+    in-out property <string> plain-text;
+    in-out property <int> text-page;
+    in-out property <int> page-count;
+    in-out property <string> source-root;
+    in-out property <bool> rescan;
+    in-out property <bool> busy;
+    // Busy indexing a saved map rather than measuring a drive.
+    in-out property <bool> opening;
+    in-out property <bool> stopping;
+    in-out property <string> scanning-drive;
+    // How much of the scan is done, or less than zero if nobody knows.
+    in-out property <float> share;
+    in-out property <string> location;
+    in-out property <string> folder-size;
+    in-out property <string> details;
+    // The size of the current folder, where the page has no ring to show it in.
+    in-out property <string> total;
+    in-out property <string> warning;
+    in-out property <bool> gaps;
+    in-out property <bool> show-coverage;
+    in-out property <[MapDetail]> coverage-rows;
+    // What the sizes of this map are.
+    in-out property <string> size-note;
+    in-out property <[MapDetail]> scan-notes;
+    in-out property <string> note-count;
+    in-out property <int> note-index;
+    in-out property <int> note-filter;
+    in-out property <string> note-heading;
+    in-out property <string> empty-details;
+    callback filter-notes(int);
+    in-out property <int> selected-file;
+    in-out property <bool> direct;
+    in-out property <bool> system;
+    in-out property <bool> usage;
+    in-out property <bool> has-usage;
+    in-out property <string> mapped-size;
+    in-out property <string> used-size;
+    in-out property <string> difference;
+    in-out property <bool> excess;
+    in-out property <float> mapped-share;
+    in-out property <float> used-share;
+    in-out property <string> file-status;
+    in-out property <string> file-details;
+    in-out property <int> file-revision;
+    // The name of the files being listed, unless they are the biggest ones
+    // or the ones in this folder.
+    in-out property <string> file-heading;
+    callback file-scope(bool);
+    // Folders, file types or a treemap.
+    in-out property <int> view;
+    callback show-view(int);
+    in-out property <int> type-chosen: -1;
+    // A search through the whole map, shown in place of the biggest files.
+    in-out property <bool> searching;
+    in-out property <string> search-text;
+    in-out property <bool> search-regex;
+    in-out property <[string]> search-types;
+    in-out property <int> search-type;
+    // The accounts of a saved map's files aren't known.
+    in-out property <bool> owned;
+    in-out property <string> search-owner;
+    in-out property <[string]> search-leasts;
+    in-out property <int> search-least;
+    in-out property <[string]> search-mosts;
+    in-out property <int> search-most;
+    callback open-search(bool);
+    callback search();
+    callback choose-file(int);
+    in-out property <int> revision;
+    callback scan(int);
+    callback cancel();
+    callback browse(int);
+    callback path-action(bool, int, bool);
+    callback view-text(int);
+    // Files and folders that go to the Trash. A saved map has none.
+    in-out property <bool> choosing;
+    in-out property <bool> demo;
+    in-out property <int> marks;
+    in-out property <string> marked;
+    callback mark(int);
+    callback clear-marks();
+    callback review-marks();
+    // A file in the list, or a folder of the map.
+    callback discard(bool, int);
+    in-out property <bool> confirming;
+    in-out property <[MapItem]> review;
+    in-out property <string> reviewed;
+    // Some of them belong to apps or games.
+    in-out property <bool> caution;
+    callback accept();
+    callback dismiss();
+}
+
+// A focusable hit target shared by rows, drive pills and icon buttons.
+component MapHit inherits Rectangle {
+    in property <bool> enabled: true;
+    in property <bool> chosen;
+    in property <string> description;
+    callback activate();
+    border-radius: 8px;
+    background: root.chosen ? Ui.soft : hit.has-hover && enabled ? Ui.bg : transparent;
+    border-width: keys.has-focus ? 1px : 0px;
+    border-color: Ui.teal;
+    accessible-role: button;
+    accessible-label: description;
+    accessible-enabled: enabled;
+    accessible-action-default => { if root.enabled { root.activate(); } }
+    forward-focus: keys;
+    hit := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.activate(); }
+    }
+    keys := FocusScope {
+        width: 0px; enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" {
+                root.activate();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    @children
+}
+
+component DriveChooser inherits Rectangle {
+    height: 44px;
+    action := Btn {
+        width: self.preferred-width;
+        x: parent.width - self.width;
+        compact: true;
+        primary: !MapData.ready && !MapData.busy;
+        enabled: MapData.busy ? !MapData.stopping : MapData.can-scan;
+        text: MapData.busy ? (MapData.stopping ? Ui.tr("Stopping…") : Ui.tr("Cancel"))
+            : MapData.rescan ? Ui.tr("Rescan") : Ui.tr("Map drive");
+        clicked => {
+            if MapData.busy { MapData.cancel(); } else { MapData.scan(-1); }
+        }
+    }
+    if !MapData.busy : ScrollView {
+        x: 0px; y: 0px; width: action.x - 10px; height: parent.height;
+        vertical-scrollbar-policy: always-off;
+        content-width: pills.width;
+        content-height: self.height;
+        pills := HorizontalLayout {
+            x: 0px; y: 5px; height: 34px;
+            width: self.preferred-width;
+            spacing: 8px;
+            for drive[i] in MapData.drives : MapHit {
+                width: max(55px, caption.preferred-width + 28px);
+                height: 34px; border-radius: 17px;
+                background: drive.chosen ? (Ui.dark ? Ui.accent : Ui.strong) : Ui.bg;
+                description: drive.title;
+                enabled: MapData.can-scan;
+                activate => {
+                    if !drive.chosen || !MapData.ready || MapData.saved { MapData.scan(i); }
+                }
+                caption := LabelText {
+                    x: 6px; y: 0px; width: parent.width - 12px; height: 34px;
+                    text: drive.title; horizontal-alignment: center;
+                    font-weight: 600; color: drive.chosen ? white : Ui.ink;
+                }
+            }
+        }
+    }
+    if MapData.busy : Rectangle {
+        x: 0px; width: action.x - 22px;
+        LabelText {
+            x: 0px; y: 2px; width: parent.width; height: 25px;
+            color: Ui.teal; font-weight: 600;
+            text: (MapData.opening ? Ui.tr("Loading…") : Ui.tr("Measuring folders and files"))
+                + "   " + MapData.scanning-drive;
+        }
+        WorkBar {
+            x: 0px; y: 33px; width: parent.width;
+            known: !MapData.opening && MapData.share >= 0; fraction: MapData.share;
+        }
+    }
+}
+
+// The colour, name, size and share of a folder or a type of file.
+component Legend inherits Rectangle {
+    in property <MapFolder> folder;
+    // SpaceClarity's own names stay whole. Those of folders can be long.
+    in property <bool> own-name;
+    Rectangle {
+        x: 7px; width: 11px; height: 11px;
+        background: root.folder.tint; border-radius: 4px;
+    }
+    if !root.own-name : LabelText {
+        x: 26px; width: amount.x - self.x - 2px;
+        text: root.folder.title; font-weight: 600; font-size: parent.width < 318px ? 12px : 14px;
+    }
+    if root.own-name : FittedText {
+        x: 26px; width: amount.x - self.x - 2px;
+        text: root.folder.title; font-weight: 600; font-size: parent.width < 318px ? 12px : 14px;
+    }
+    amount := LabelText {
+        x: share.x - self.width - 2px; width: parent.width < 318px ? 69px : 84px;
+        text: root.folder.amount; horizontal-alignment: right;
+        font-size: parent.width < 318px ? 12px : 13px; font-weight: 600;
+    }
+    share := LabelText {
+        x: parent.width - self.width - 5px; width: parent.width < 318px ? 43px : 49px;
+        text: root.folder.portion; horizontal-alignment: right; font-size: 12px; color: Ui.muted;
+    }
+    Rectangle {
+        x: 26px; y: parent.height - 4px; height: 3px; width: parent.width - 31px;
+        border-radius: 2px; background: Ui.dark ? Ui.line : #edf3f1;
+        Rectangle {
+            x: 0px; height: parent.height; width: root.folder.fraction * parent.width;
+            background: root.folder.tint; border-radius: 2px;
+        }
+    }
+}
+
+component TypeRow inherits MapHit {
+    in property <MapFolder> folder;
+    enabled: !MapData.busy && root.folder.entry >= 0;
+    chosen: root.folder.entry >= 0 && root.folder.entry == MapData.type-chosen;
+    description: root.folder.title + "   " + root.folder.path + "   " + root.folder.amount;
+    activate => { MapData.browse(root.folder.entry); }
+    Legend { folder: root.folder; own-name: true; }
+}
+
+component FolderRow inherits Rectangle {
+    in property <MapFolder> folder;
+    private property <bool> direct: folder.entry == -1;
+    private property <bool> grouped: folder.entry == -3;
+    ContextMenuArea {
+        // Rows without a button leave its place empty, so that all sizes line up.
+        width: root.width - (MapData.live ? 30px : 0px); x: 0px;
+        Menu {
+            MenuItem {
+                title: Ui.tr("Copy path"); enabled: root.folder.entry >= 0 || root.direct;
+                activated => { MapData.path-action(false, root.folder.entry, false); }
+            }
+            MenuItem {
+                title: Ui.tr("Open in the file manager"); enabled: MapData.live && root.folder.entry >= 0;
+                activated => { MapData.path-action(false, root.folder.entry, true); }
+            }
+            MenuItem {
+                title: Ui.tr("Move to Trash"); enabled: root.folder.free && !MapData.busy;
+                activated => { MapData.discard(false, root.folder.entry); }
+            }
+        }
+        MapHit {
+            enabled: !MapData.busy;
+            chosen: (root.direct && MapData.direct && !MapData.system && !MapData.usage && !MapData.searching)
+                || (root.folder.entry == -4 && MapData.system)
+                || (root.folder.entry == -5 && MapData.usage);
+            description: root.folder.title + "   " + root.folder.path + "   " + root.folder.amount;
+            activate => {
+                if root.grouped { MapData.filter-notes(9); }
+                else if root.direct { MapData.file-scope(true); }
+                else { MapData.browse(root.folder.entry); }
+            }
+            Legend { folder: root.folder; own-name: root.folder.entry < 0; }
+        }
+    }
+    if MapData.live && root.folder.entry >= 0 : MapHit {
+        x: parent.width - 29px; width: 29px; height: 29px;
+        description: Ui.tr("Open in the file manager") + "   " + root.folder.path;
+        activate => { MapData.path-action(false, root.folder.entry, true); }
+        Image {
+            width: 17px; height: 17px;
+            source: @image-url("../Controls/map-open.svg"); colorize: Ui.muted;
+        }
+    }
+}
+
+component FolderRing inherits Rectangle {
+    private property <int> pointed: hit.has-hover ?
+        MapData.segment-at(MapData.slices, 2 * (hit.mouse-x / root.width) - 1, 2 * (hit.mouse-y / root.height) - 1) : -1;
+    private property <bool> active: pointed >= 0 && pointed < MapData.slices.length;
+    private property <bool> can-enter: active && !MapData.busy && MapData.slices[pointed].entry != -2;
+    // Each pixel of the ring is one on the screen.
+    Image {
+        width: self.source.width * 1phx; height: self.source.height * 1phx;
+        source: MapData.ring(MapData.slices, root.width / 1phx);
+        colorize: Ui.dark && MapData.slices.length == 0 ? Ui.line : transparent;
+    }
+    LabelText {
+        width: parent.width * 0.58; height: 24px; y: parent.height / 2 - self.height - 1px;
+        horizontal-alignment: center; font-size: parent.width < 200px ? 11px : 13px; font-weight: 600;
+        text: root.active ? MapData.slices[root.pointed].title : Ui.tr("Total");
+        color: Ui.muted;
+    }
+    LabelText {
+        y: parent.height / 2 - 6px; width: parent.width * 0.62; height: 32px;
+        horizontal-alignment: center; font-weight: 700;
+        font-size: clamp(parent.width * 0.095, 13px, 26px);
+        text: root.active ? MapData.slices[root.pointed].amount : MapData.folder-size;
+    }
+    if root.active && root.width > 192px : LabelText {
+        y: parent.height / 2 + 24px; width: parent.width * 0.47; height: 19px;
+        text: MapData.slices[root.pointed].portion;
+        horizontal-alignment: center; color: Ui.muted; font-size: 13px;
+    }
+    hit := TouchArea {
+        mouse-cursor: root.can-enter ? pointer : default;
+        clicked => {
+            if root.can-enter {
+                if MapData.slices[root.pointed].entry == -3 { MapData.filter-notes(9); }
+                else if MapData.slices[root.pointed].entry == -1 { MapData.file-scope(true); }
+                else { MapData.browse(MapData.slices[root.pointed].entry); }
+            }
+        }
+    }
+}
+
+component FoldersCard inherits Card {
+    private property <string> current: MapData.location;
+    private property <int> revision: MapData.revision;
+    changed current => { list.content-y = 0px; }
+    changed revision => { list.content-y = 0px; }
+    if !MapData.standalone : DriveChooser { x: 17px; y: 10px; width: parent.width - 34px; }
+    if MapData.standalone : LabelText {
+        x: 20px; y: 13px; width: parent.width - 40px; height: 37px;
+        text: Ui.tr("Drive mapped") + "    " + MapData.source-root;
+        font-size: 16px; font-weight: 600; color: Ui.teal;
+    }
+    Rectangle { y: 63px; width: parent.width - 36px; height: 1px; background: Ui.line; }
+    up := MapHit {
+        x: 15px; y: 73px; width: 33px; height: 33px;
+        enabled: !MapData.at-root; description: Ui.tr("Up one folder");
+        activate => { MapData.browse(-1); }
+        Image {
+            width: 19px; height: 19px;
+            source: @image-url("../Controls/map-up.svg");
+            colorize: MapData.at-root ? (Ui.dark ? #718f8d : #a5b9b5) : Ui.teal;
+        }
+    }
+    LabelText {
+        x: 53px; y: 71px; height: 36px;
+        width: (blocks-menu.visible ? blocks-menu.x - 8px : blocks-menu.end) - self.x;
+        text: MapData.location; font-size: 16px; font-weight: 650;
+    }
+    blocks-menu := BlockMenu {
+        // Where the buttons on this line begin, without this one.
+        private property <length> end: parent.width - (usage-button.visible ? usage-button.width + 26px : 18px);
+        visible: MapData.view == 2; enabled: self.visible && !MapData.busy;
+        x: self.end - self.width; y: 73px; width: self.preferred-width;
+    }
+    usage-button := Btn {
+        visible: MapData.has-usage && MapData.at-root;
+        enabled: self.visible && !MapData.busy;
+        x: parent.width - self.width - 18px; y: 73px;
+        compact: true; width: min(parent.width * 0.47, self.preferred-width);
+        text: Ui.tr("Drive Usage");
+        clicked => { MapData.browse(-5); }
+    }
+    // The names beside the ring need some room in the smallest windows.
+    private property <length> chart-width: min(360px, (self.width - 32px) * 0.435, self.width - 316px);
+    if MapData.view == 2 && !BlockData.categories : Blocks {
+        x: 18px; y: 113px; width: parent.width - 36px; height: max(1px, footer.y - self.y - 11px);
+        enabled: !MapData.busy;
+    }
+    if MapData.view == 2 && BlockData.categories : Boxes {
+        x: 18px; y: 113px; width: parent.width - 36px; height: max(1px, footer.y - self.y - 11px);
+        enabled: !MapData.busy;
+    }
+    ring := FolderRing {
+        visible: MapData.view != 2;
+        width: max(1px, min(root.chart-width - 12px, list.height - 8px));
+        height: self.width;
+        x: 13px + (root.chart-width - self.width) / 2;
+        y: list.y + (list.height - self.height) / 2;
+    }
+    list := ListView {
+        visible: MapData.view != 2;
+        x: root.chart-width + 26px; y: 111px;
+        width: max(1px, parent.width - self.x - 14px); height: max(1px, footer.y - self.y - 12px);
+        horizontal-scrollbar-policy: always-off;
+        for folder in MapData.folders : Rectangle {
+            width: list.visible-width - (list.content-height > list.visible-height ? 14px : 0px);
+            height: clamp(list.visible-height / max(7, min(10, MapData.folders.length)), 35px, 53px);
+            if MapData.view == 0 : FolderRow { folder: folder; }
+            if MapData.view == 1 : TypeRow { folder: folder; }
+        }
+    }
+    if MapData.folders.length == 0 && MapData.view == 0 : LabelText {
+        x: list.x; y: list.y; height: list.height; width: list.width; color: Ui.muted;
+        wrap: word-wrap; text: Ui.tr("No subfolders in this scan.");
+    }
+    footer := Rectangle {
+        x: 17px; y: parent.height - 58px; width: parent.width - 34px; height: 56px;
+        // The treemap has buttons of its own here. Beside them, a long name
+        // for the file manager doesn't fit into every window.
+        private property <length> zoom: MapData.view == 2 ? 120px : 0px;
+        private property <length> sums: MapData.total == "" ? details.preferred-width
+            : max(details.preferred-width, total.preferred-width);
+        private property <bool> tight: self.zoom > 0px
+            && copy.preferred-width + manager.preferred-width + self.zoom + self.sums + 54px > self.width;
+        private property <length> start: copy.width + (MapData.live ? open.width + 14px : 8px);
+        Rectangle { y: 0px; width: parent.width; height: 1px; background: Ui.line; }
+        copy := Btn {
+            x: 0px; width: self.preferred-width; compact: true; text: Ui.tr("Copy path");
+            clicked => { MapData.path-action(false, -1, false); }
+        }
+        manager := Text { visible: false; text: Ui.tr("Open in the file manager"); font-size: 13px; font-weight: 600; }
+        open := Btn {
+            visible: MapData.live; enabled: MapData.live;
+            x: copy.width + 6px; width: self.preferred-width; compact: true;
+            text: footer.tight ? Ui.tr("Open") : manager.text;
+            clicked => { MapData.path-action(false, -1, true); }
+        }
+        if MapData.view == 2 : BlockZoom {
+            x: footer.start; width: self.preferred-width;
+            enabled: !MapData.busy; whole: MapData.at-root;
+        }
+        details := Text { visible: false; text: MapData.details; font-size: 12px; }
+        total := Text { visible: false; text: MapData.total; font-size: 12px; }
+        both := Text { visible: false; text: MapData.details + "   ·   " + MapData.total; font-size: 12px; }
+        LabelText {
+            x: footer.start + footer.zoom; width: max(1px, parent.width - self.x - 4px);
+            text: MapData.total == "" ? MapData.details : both.preferred-width <= self.width ? both.text
+                : MapData.details + "\n" + MapData.total;
+            color: Ui.muted; font-size: 12px; horizontal-alignment: right;
+        }
+    }
+}
+
+component FileRow inherits Rectangle {
+    in property <MapFile> file;
+    in property <int> index;
+    // The check mark is to the left of the text.
+    private property <length> start: MapData.choosing ? 36px : 10px;
+    ContextMenuArea {
+        Menu {
+            MenuItem {
+                title: Ui.tr("Copy path");
+                activated => { MapData.path-action(true, root.index, false); }
+            }
+            MenuItem {
+                title: Ui.tr("Open containing folder"); enabled: MapData.live;
+                activated => { MapData.path-action(true, root.index, true); }
+            }
+            MenuItem {
+                title: Ui.tr("Move to Trash"); enabled: root.file.free && !MapData.busy;
+                activated => { MapData.discard(true, root.index); }
+            }
+        }
+        MapHit {
+            height: parent.height - 3px;
+            chosen: MapData.selected-file == root.index;
+            description: root.file.path + "   " + root.file.amount;
+            activate => { MapData.choose-file(root.index); }
+            if MapData.choosing : Mark {
+                x: 2px; width: 32px; height: parent.height;
+                label: root.file.title + "   " + root.file.amount;
+                checked: root.file.marked; enabled: root.file.free && !MapData.busy;
+                toggle => { MapData.mark(root.index); }
+            }
+            if root.file.folder : Image {
+                x: root.start; y: parent.height / 2 - 22px; width: 16px; height: 16px;
+                source: Ui.dark ? @image-url("../Controls/map-folder-dark.svg") : @image-url("../Controls/map-folder.svg");
+            }
+            LabelText {
+                x: root.start + (root.file.folder ? 21px : 0px); y: parent.height / 2 - 24px;
+                width: size.x - self.x - 3px; height: 20px;
+                text: root.file.title; font-size: 14px; font-weight: 600;
+            }
+            LabelText {
+                x: root.start; y: parent.height / 2 - 4px;
+                width: parent.width - self.x - 10px; height: 17px;
+                text: root.file.directory; font-size: 12px; color: Ui.muted;
+            }
+            Rectangle {
+                x: root.start; y: parent.height / 2 + 16px; width: parent.width - self.x - 10px; height: 5px;
+                background: Ui.dark ? Ui.line : #e1eceb; border-radius: 3px;
+                Rectangle {
+                    x: 0px; width: parent.width * root.file.fraction; height: parent.height;
+                    border-radius: 3px;
+                    background: !root.file.folder ? root.file.tint : MapData.selected-file == root.index ? Ui.teal
+                        : (Ui.dark ? #88afff : #5a81cc);
+                }
+            }
+            size := LabelText {
+                x: parent.width - self.width - 10px; y: parent.height / 2 - 24px;
+                width: 78px; height: 20px; horizontal-alignment: right;
+                text: root.file.amount; color: Ui.teal; font-size: 13px; font-weight: 600;
+            }
+        }
+    }
+}
+
+// What to look for. The list below follows every letter and choice.
+component SearchFields inherits FocusScope {
+    private property <length> half: (self.width - 8px) / 2;
+    height: 116px; focus-on-click: false;
+    key-pressed(event) => {
+        if event.text == Key.Escape { MapData.open-search(false); return accept; }
+        return reject;
+    }
+    // Slint cuts off a hint that is too long for the field. That one gets
+    // smaller letters instead.
+    hint := Text { visible: false; text: Ui.tr("Search files and folders"); font-size: 14px; }
+    private property <bool> tight: hint.preferred-width > text.width - 24px;
+    text := LineEdit {
+        x: 0px; y: 0px; width: parent.width - 79px; height: 34px;
+        accessible-label: hint.text;
+        placeholder-text: root.tight ? "" : hint.text;
+        text <=> MapData.search-text;
+        edited => { MapData.search(); }
+        init => { self.focus(); }
+    }
+    FittedText {
+        visible: root.tight && MapData.search-text == "";
+        x: 12px; y: 0px; width: text.width - 24px; height: 34px;
+        text: hint.text; ink: Ui.dark ? #ffffffc9 : #00000099;
+    }
+    MapHit {
+        x: parent.width - 73px; y: 0px; width: 34px; height: 34px;
+        chosen: MapData.search-regex; description: Ui.tr("Regular expression");
+        accessible-checkable: true; accessible-checked: MapData.search-regex;
+        activate => {
+            MapData.search-regex = !MapData.search-regex;
+            MapData.search();
+            text.focus();
+        }
+        LabelText {
+            width: 100%; height: 100%; horizontal-alignment: center;
+            text: ".*"; font-size: 16px; font-weight: 700;
+            color: MapData.search-regex ? Ui.teal : Ui.muted;
+        }
+    }
+    ComboBox {
+        x: 0px; y: 41px; width: root.half; height: 34px;
+        accessible-label: Ui.tr("File types");
+        model: MapData.search-types; current-index <=> MapData.search-type;
+        selected(_) => { MapData.search(); }
+    }
+    LineEdit {
+        x: parent.width - self.width; y: 41px; width: root.half; height: 34px;
+        placeholder-text: Ui.tr("Owner"); enabled: MapData.owned;
+        text <=> MapData.search-owner;
+        edited => { MapData.search(); }
+    }
+    ComboBox {
+        x: 0px; y: 82px; width: root.half; height: 34px;
+        accessible-label: Ui.tr("Smallest size");
+        model: MapData.search-leasts; current-index <=> MapData.search-least;
+        selected(_) => { MapData.search(); }
+    }
+    ComboBox {
+        x: parent.width - self.width; y: 82px; width: root.half; height: 34px;
+        accessible-label: Ui.tr("Largest size");
+        model: MapData.search-mosts; current-index <=> MapData.search-most;
+        selected(_) => { MapData.search(); }
+    }
+}
+
+component FilesCard inherits Card {
+    private property <int> revision: MapData.file-revision;
+    private property <length> row-height: clamp(list.visible-height / 6, 57px, 76px);
+    // A new list begins at the top, unless a file further down is selected.
+    changed revision => {
+        list.content-y = -max(0px, min((MapData.selected-file - 2) * root.row-height,
+            MapData.files.length * root.row-height - list.visible-height));
+    }
+    if MapData.searching : SearchFields { x: 14px; y: 12px; width: parent.width - 28px; }
+    // The same button opens the search and closes it again.
+    if !MapData.direct || MapData.searching : MapHit {
+        x: parent.width - 47px; y: MapData.searching ? 12px : 10px; width: 34px; height: 34px;
+        enabled: !MapData.busy; chosen: MapData.searching;
+        description: MapData.searching ? Ui.tr("Close") : Ui.tr("Search files and folders");
+        activate => { MapData.open-search(!MapData.searching); }
+        Image {
+            width: 19px; height: 19px;
+            source: @image-url("../Controls/search.svg"); colorize: Ui.teal;
+        }
+    }
+    // The button moves below the heading when both don't fit on one line.
+    private property <bool> narrow: !MapData.searching && (self.width < 350px
+        || (MapData.direct && heading.preferred-width + all-files.preferred-width + 40px > self.width));
+    // A long label gets a line to itself, above the number and size of files.
+    private property <bool> stacked: MapData.direct && root.narrow
+        && (all-files.preferred-width > self.width * 0.45 || details.preferred-width + all-files.preferred-width + 38px > self.width);
+    details := Text { visible: false; text: MapData.file-details; font-size: 13px; }
+    heading := FittedText {
+        visible: !MapData.searching;
+        x: 18px; y: 10px; height: 35px;
+        width: parent.width - 36px - (!MapData.direct ? 33px : !root.narrow ? all-files.width + 4px : 0px);
+        text: MapData.file-heading != "" ? MapData.file-heading : MapData.system ? Ui.tr("System Files")
+            : MapData.direct ? Ui.tr("Files in this folder") : Ui.tr("Biggest files");
+        font-size: MapData.direct ? 17px : 19px; font-weight: 700;
+    }
+    all-files := Btn {
+        visible: MapData.direct && !MapData.searching; enabled: self.visible; compact: true;
+        x: root.stacked ? 18px : parent.width - self.width - 14px;
+        y: root.stacked ? 47px : root.narrow ? 45px : 10px;
+        width: min(self.preferred-width, root.stacked ? parent.width - 36px : parent.width * 0.45);
+        text: Ui.tr("Biggest files");
+        clicked => { MapData.file-scope(false); }
+    }
+    info := LabelText {
+        x: 18px; y: MapData.searching ? 134px : root.stacked ? 87px : MapData.direct && root.narrow ? 49px : 43px;
+        width: parent.width - 36px - (MapData.direct && root.narrow && !root.stacked ? all-files.width : 0px);
+        // A longer translation continues on a second line instead of being cut off.
+        height: max(22px, self.preferred-height); wrap: word-wrap;
+        text: MapData.direct ? MapData.file-details : Ui.tr("Relative to the largest file in this scan.");
+        font-size: 13px; color: Ui.muted;
+    }
+    status := Text {
+        x: 18px; y: info.y + info.height + (MapData.direct && root.narrow && !root.stacked ? 10px : 1px);
+        width: parent.width - 36px; height: MapData.file-status == "" ? 0px : self.preferred-height;
+        text: MapData.file-status; wrap: word-wrap; font-size: 12px; color: Ui.muted;
+    }
+    list := ListView {
+        x: 11px; y: status.y + status.height + 8px; width: parent.width - 22px; height: max(1px, footer.y - self.y - 6px);
+        horizontal-scrollbar-policy: always-off;
+        for file[i] in MapData.files : FileRow {
+            width: list.visible-width - (list.content-height > list.visible-height ? 14px : 0px);
+            height: root.row-height;
+            file: file; index: i;
+        }
+    }
+    if !MapData.direct && MapData.files.length == 0 : LabelText {
+        x: 20px; y: 87px; width: parent.width - 40px; color: Ui.muted;
+        text: Ui.tr("No large files were recorded.");
+    }
+    private property <string> advice: MapData.selected-file >= 0 && MapData.selected-file < MapData.files.length ? MapData.files[MapData.selected-file].advice : "";
+    footer := Rectangle {
+        // What is marked is counted above the buttons.
+        private property <length> count: MapData.marks > 0 ? 26px : 0px;
+        x: 17px; y: parent.height - self.height - 2px; width: parent.width - 34px; height: 56px + note.height + self.count;
+        visible: MapData.files.length > 0 || MapData.marks > 0;
+        note := Text {
+            x: 0px; y: 6px; width: parent.width; height: root.advice == "" ? 0px : self.preferred-height + 6px;
+            text: root.advice; font-size: 13px; color: Ui.ink; wrap: word-wrap;
+        }
+        Rectangle { y: 0px; width: parent.width; height: 1px; background: Ui.line; }
+        if MapData.marks > 0 : LabelText {
+            x: 0px; y: note.height + 8px; width: parent.width; height: 24px;
+            text: MapData.marked; font-size: 14px; font-weight: 700; color: Ui.teal;
+        }
+        if MapData.marks > 0 : HorizontalLayout {
+            x: 0px; y: note.height + footer.count + 11px; width: parent.width; height: 34px; spacing: 7px;
+            Btn {
+                horizontal-stretch: 1; min-width: 0px;
+                compact: true; primary: true; enabled: !MapData.busy; text: Ui.tr("Review selection");
+                clicked => { MapData.review-marks(); }
+            }
+            Btn {
+                horizontal-stretch: 1; min-width: 0px;
+                compact: true; enabled: !MapData.busy; text: Ui.tr("Clear selection");
+                clicked => { MapData.clear-marks(); }
+            }
+        }
+        if MapData.marks == 0 : HorizontalLayout {
+            x: 0px; y: note.height + 11px; width: min(parent.width, self.preferred-width); height: 34px; spacing: 7px;
+            Btn {
+                compact: true; text: Ui.tr("Copy path");
+                clicked => { MapData.path-action(true, MapData.selected-file, false); }
+            }
+            Btn {
+                visible: MapData.live; enabled: MapData.live;
+                compact: true; text: Ui.tr("Open");
+                accessible-label: Ui.tr("Open containing folder");
+                clicked => { MapData.path-action(true, MapData.selected-file, true); }
+            }
+        }
+    }
+}
+
+component UsageBar inherits Rectangle {
+    in property <string> caption;
+    in property <string> amount;
+    in property <float> share;
+    in property <color> tint;
+    height: 55px;
+    FittedText { x: 0px; y: 0px; width: size.x - 8px; height: 24px; text: root.caption; font-weight: 600; }
+    size := LabelText { x: parent.width - self.width; y: 0px; width: self.preferred-width; height: 24px; text: root.amount; font-weight: 700; }
+    Rectangle {
+        x: 0px; y: 32px; width: parent.width; height: 10px; border-radius: 5px; background: Ui.dark ? Ui.line : #edf3f1;
+        Rectangle { x: 0px; height: parent.height; width: parent.width * root.share; border-radius: 5px; background: root.tint; }
+    }
+}
+
+component DriveUsageCard inherits Card {
+    // The button moves below the heading when both don't fit on one line.
+    private property <bool> stacked: usage.preferred-width + back.preferred-width + 42px > self.width;
+    usage := LabelText {
+        x: 18px; y: 11px; width: (root.stacked ? parent.width : back.x) - 24px; height: 34px;
+        text: Ui.tr("Drive Usage"); font-size: 18px; font-weight: 700;
+    }
+    back := Btn {
+        x: root.stacked ? 18px : parent.width - self.width - 14px; y: root.stacked ? 48px : 11px; compact: true;
+        width: min(self.preferred-width, parent.width * (root.stacked ? 1 : 0.46) - (root.stacked ? 36px : 0px));
+        text: Ui.tr("Biggest files"); clicked => { MapData.file-scope(false); }
+    }
+    usage-list := ScrollView {
+        x: 18px; y: root.stacked ? 92px : 58px; width: parent.width - 36px; height: parent.height - self.y - 15px;
+        horizontal-scrollbar-policy: always-off;
+        VerticalLayout {
+            // Leave room for the scrollbar a small window shows beside the text.
+            x: 0px; width: usage-list.visible-width - 14px;
+            spacing: 13px; alignment: start;
+            UsageBar { caption: Ui.tr("Used on Drive"); amount: MapData.used-size; tint: Ui.dark ? #88afff : #5379d9; share: MapData.used-share; }
+            UsageBar { caption: Ui.tr("Mapped Files"); amount: MapData.mapped-size; tint: Ui.teal; share: MapData.mapped-share; }
+            Rectangle {
+                height: 65px; border-radius: 11px; background: Ui.soft;
+                LabelText { x: 12px; y: 5px; height: 22px; width: parent.width - 24px; color: Ui.teal; font-weight: 600;
+                    text: MapData.excess ? Ui.tr("File Sizes Exceed Drive Usage") : Ui.tr("Difference"); }
+                LabelText { x: 12px; y: 26px; height: 33px; width: parent.width - 24px; text: MapData.difference; font-size: 22px; font-weight: 700; }
+            }
+            Text { color: Ui.ink; font-size: 14px; wrap: word-wrap;
+                text: Ui.tr("Linux reports the space used on the drive. The map adds up what its files take up."); }
+            Text { color: Ui.muted; font-size: 14px; wrap: word-wrap;
+                text: MapData.excess ? Ui.tr("Compression and copies that share their space can make the mapped total larger.") : Ui.tr("Unreadable folders and filesystem data can account for part of the difference."); }
+            Text { color: Ui.ink; font-size: 14px; font-weight: 600; wrap: word-wrap;
+                text: Ui.tr("This difference is not a cleanup estimate."); }
+            if MapData.gaps : Btn {
+                compact: true; text: Ui.tr("View entries"); clicked => { MapData.filter-notes(1); }
+            }
+        }
+    }
+}
+
+component ScanDetails inherits Rectangle {
+    private property <length> left-width: clamp(self.width * 0.35, 310px, 480px);
+    private property <int> current: MapData.note-index;
+    private property <int> filter-id: MapData.note-filter;
+    changed filter-id => { paths.content-y = 0px; inspection.content-y = 0px; }
+    private property <MapDetail> selected: current >= 0 && current < MapData.scan-notes.length
+        ? MapData.scan-notes[current] : {title: "", value: "", kind: "", advice: "", category: 0};
+    changed current => { inspection.content-y = 0px; }
+    Card {
+        x: 0px; width: root.left-width; height: parent.height;
+        // The drive or folder keeps its room. It stands alone when a long
+        // translation of the label doesn't fit beside it.
+        mapped := LabelText {
+            visible: self.preferred-width <= all.x - 44px - min(mapped-root.preferred-width, (all.x - 30px) * 0.6);
+            x: 19px; y: 12px; height: 36px; width: self.preferred-width;
+            text: Ui.tr("Drive mapped");
+            font-size: 18px; font-weight: 700;
+        }
+        mapped-root := LabelText {
+            x: mapped.visible ? mapped.x + mapped.width + 14px : mapped.x; y: 12px; height: 36px;
+            width: max(0px, all.x - 11px - self.x);
+            text: MapData.source-root;
+            font-size: 18px; font-weight: 700;
+        }
+        Rectangle { y: 58px; width: parent.width - 36px; height: 1px; background: Ui.line; }
+        all := Btn {
+            x: parent.width - self.width - 13px; y: 13px;
+            width: min(self.preferred-width, parent.width * 0.42);
+            compact: true; text: Ui.tr("All paths"); selected: MapData.note-filter == 0;
+            clicked => { MapData.filter-notes(0); }
+        }
+        counts := ListView {
+            x: 12px; y: 67px; width: parent.width - 24px; height: parent.height - 82px;
+            horizontal-scrollbar-policy: always-off;
+            for metric[i] in MapData.coverage-rows : MapHit {
+                width: counts.visible-width - (counts.content-height > counts.visible-height ? 14px : 0px); height: 44px;
+                enabled: metric.category > 0;
+                description: metric.title + "   " + metric.value;
+                chosen: self.enabled && metric.category == MapData.note-filter;
+                activate => { MapData.filter-notes(metric.category); }
+                Rectangle {
+                    x: 0px; y: 1px; width: parent.width; height: parent.height - 2px;
+                    border-radius: 8px; background: parent.chosen ? Ui.soft :
+                        metric.category == 1 ? Ui.warning : mod(i, 2) == 0 ? (Ui.dark ? Ui.stripe : #f5f9f8) : transparent;
+                }
+                LabelText {
+                    x: 10px; width: number.x - self.x - 8px; height: 100%;
+                    text: metric.title; font-size: 13px; wrap: word-wrap;
+                    font-weight: parent.chosen || metric.category == 1 ? 700 : 500;
+                    color: parent.chosen ? Ui.teal : metric.category == 1 ? Ui.amber : Ui.ink;
+                }
+                number := LabelText {
+                    x: parent.width - self.width - 29px; width: min(self.preferred-width, parent.width * 0.33);
+                    text: metric.value; font-size: 15px; font-weight: 700;
+                    horizontal-alignment: right; color: metric.category == 1 && !parent.chosen ? Ui.amber : Ui.teal;
+                }
+                if metric.category > 0 : LabelText {
+                    x: parent.width - 21px; width: 16px; height: 100%;
+                    font-size: 21px; color: parent.chosen ? Ui.teal : Ui.muted; text: "›";
+                }
+            }
+        }
+    }
+    Card {
+        x: root.left-width + 15px; width: parent.width - self.x; height: parent.height;
+        LabelText {
+            x: 19px; y: 12px; width: parent.width * 0.55 - 20px; height: 36px;
+            text: MapData.note-heading; font-size: 18px; font-weight: 700;
+        }
+        LabelText {
+            x: parent.width * 0.55; y: 12px; height: 36px; width: parent.width - self.x - 19px;
+            text: MapData.note-count; horizontal-alignment: right; font-size: 13px; color: Ui.muted;
+        }
+        Rectangle { y: 58px; width: parent.width - 36px; height: 1px; background: Ui.line; }
+        if MapData.scan-notes.length == 0 : LabelText {
+            width: parent.width - 52px; height: parent.height - 87px; y: 67px;
+            text: MapData.empty-details;
+            font-size: 15px; wrap: word-wrap; color: Ui.muted; horizontal-alignment: center;
+        }
+        paths := ListView {
+            x: 12px; y: 67px; width: parent.width - 24px; height: max(1px, inspection.y - self.y - 13px);
+            horizontal-scrollbar-policy: always-off;
+            for record[i] in MapData.scan-notes : MapHit {
+                width: paths.visible-width - (paths.content-height > paths.visible-height ? 14px : 0px); height: 60px;
+                chosen: i == MapData.note-index;
+                description: record.value + "   " + record.title;
+                activate => { MapData.note-index = i; }
+                LabelText {
+                    x: 12px; y: 5px; width: parent.width - 24px; height: 25px;
+                    font-size: 14px; font-weight: 600; text: record.value;
+                    color: parent.chosen ? Ui.teal : Ui.ink;
+                }
+                LabelText {
+                    x: 12px; y: 29px; width: parent.width - 24px; height: 22px;
+                    font-size: 13px; color: Ui.muted; text: record.kind + "   ·   " + record.title;
+                }
+            }
+        }
+        if MapData.scan-notes.length > 0 : Rectangle {
+            y: inspection.y - 7px; width: parent.width - 36px; height: 1px; background: Ui.line;
+        }
+        inspection := ScrollView {
+            visible: MapData.scan-notes.length > 0;
+            x: 22px; y: parent.height - self.height - 14px; width: parent.width - 37px;
+            height: clamp(parent.height * 0.30, 135px, 186px);
+            horizontal-scrollbar-policy: always-off; content-width: self.visible-width;
+            content-height: advice.y + advice.height + 8px;
+            path := Text {
+                x: 0px; y: 9px; width: inspection.visible-width - 18px; height: self.preferred-height;
+                text: root.selected.value; color: Ui.ink; font-weight: 650; font-size: 15px; wrap: char-wrap;
+            }
+            reason := Text {
+                x: 0px; y: path.y + path.height + 9px;
+                width: inspection.visible-width - 18px; height: self.preferred-height;
+                text: root.selected.kind + "   ·   " + root.selected.title;
+                color: root.selected.category > 0 ? Ui.amber : Ui.muted;
+                font-size: 14px; wrap: word-wrap;
+            }
+            next := Text {
+                x: 0px; y: reason.y + reason.height + 15px; width: inspection.visible-width - 18px;
+                height: self.preferred-height; text: Ui.tr("What you can do");
+                font-size: 14px; font-weight: 700; color: Ui.teal; wrap: word-wrap;
+            }
+            advice := Text {
+                x: 0px; y: next.y + next.height + 5px; width: inspection.visible-width - 18px;
+                height: self.preferred-height; text: root.selected.advice;
+                font-size: 14px; color: Ui.ink; wrap: word-wrap;
+            }
+        }
+    }
+}
+
+export component MapPage inherits Rectangle {
+    FittedText {
+        x: 0px; y: 0px; height: 40px; width: parent.width - controls.width - 10px;
+        text: Ui.tr("Disk Atlas") + (MapData.saved ? "   ·   " + Ui.tr("Read-only map") : "")
+            + (MapData.show-coverage ? "   ·   " + Ui.tr("Scan details") : "");
+        font-size: 28px; font-weight: 700;
+    }
+    controls := HorizontalLayout {
+        width: min(parent.width * (MapData.live ? 0.74 : 0.56), self.preferred-width);
+        x: parent.width - self.width; y: 3px; height: 34px; spacing: 8px;
+        if MapData.live && !MapData.standalone : Btn {
+            compact: true; enabled: !MapData.busy && !MapData.writing;
+            text: MapData.writing ? Ui.tr("Saving report…") : Ui.tr("Save report");
+            clicked => { MapData.save-report(); }
+        }
+        if MapData.ready && !MapData.show-coverage : Btn {
+            compact: true; enabled: !MapData.busy;
+            text: MapData.show-text ? Ui.tr("Back to map") : Ui.tr("View as text");
+            primary: MapData.show-text;
+            clicked => { MapData.view-text(MapData.show-text ? -1 : 0); }
+        }
+        if MapData.ready && !MapData.show-text : Btn {
+            compact: true; enabled: !MapData.busy;
+            primary: MapData.show-coverage || MapData.gaps;
+            text: MapData.show-coverage ? Ui.tr("Back to map") : Ui.tr("Scan details");
+            clicked => {
+                if MapData.show-coverage { MapData.show-coverage = false; }
+                else { MapData.filter-notes(0); }
+            }
+        }
+    }
+    if MapData.ready && MapData.show-text : PlainReader {
+        x: 0px; y: 55px; width: parent.width; height: parent.height - self.y;
+        title: Ui.tr("Plain text") + "    ·    " + MapData.source-root;
+        body: MapData.plain-text; page: MapData.text-page; pages: MapData.page-count;
+        turn(n) => { MapData.view-text(n); }
+    }
+    if MapData.ready && MapData.show-coverage : ScanDetails {
+        x: 0px; y: 55px; width: parent.width; height: parent.height - self.y;
+    }
+    if !MapData.ready : Card {
+        width: parent.width; y: 55px; height: parent.height - self.y;
+        Rectangle {
+            width: min(parent.width - 48px, 610px); height: 184px;
+            Rectangle {
+                y: 0px; width: 68px; height: 68px; background: Ui.soft; border-radius: 20px;
+                Image { width: 37px; height: 37px; source: @image-url("../Controls/drive.svg"); colorize: Ui.teal; }
+            }
+            LabelText {
+                y: 80px; width: parent.width; height: 48px;
+                text: Ui.tr("Choose a drive to see its largest folders and files.");
+                font-size: 17px; font-weight: 600; horizontal-alignment: center; wrap: word-wrap;
+            }
+            DriveChooser { y: 139px; width: min(480px, parent.width); }
+        }
+    }
+    if MapData.ready && !MapData.show-coverage && !MapData.show-text : Rectangle {
+        x: 0px; y: 41px; width: parent.width; height: parent.height - self.y;
+        switch := Switch {
+            x: 0px; y: 2px; enabled: !MapData.busy;
+            names: [Ui.tr("Folders"), Ui.tr("File types"), Ui.tr("Treemap")];
+            current: MapData.view; pick(i) => { MapData.show-view(i); }
+        }
+        note := Text {
+            x: switch.width + 16px; y: 0px; width: parent.width - self.x; height: max(40px, self.preferred-height);
+            text: (MapData.view == 1 ? Ui.tr("Select a file type to see its files.")
+                : MapData.view == 2 && BlockData.categories ? Ui.tr("Each block is a category. Select one to see its files.")
+                : MapData.view == 2 ? Ui.tr("Each block is a file. Select one to see its folder’s files.")
+                : Ui.tr("Select a segment or folder to explore."))
+                + "  " + MapData.size-note;
+            font-size: 13px; color: Ui.muted; wrap: word-wrap; vertical-alignment: center;
+        }
+        warning := MapHit {
+            x: 0px; y: note.height + (self.height > 0px ? 6px : -1px); width: parent.width;
+            height: MapData.warning == "" ? 0px : max(44px, caption.preferred-height + 14px);
+            visible: self.height > 0px;
+            enabled: !MapData.busy;
+            description: MapData.warning + "  " + Ui.tr("View entries");
+            activate => { MapData.filter-notes(MapData.gaps ? 1 : 9); }
+            background: MapData.gaps ? Ui.warning : Ui.soft;
+            caption := Text {
+                x: 14px; width: min(self.preferred-width, action.x - self.x - 12px);
+                height: parent.height; vertical-alignment: center; text: MapData.warning;
+                font-size: 14px; font-weight: 700; color: MapData.gaps ? Ui.amber : Ui.teal; wrap: word-wrap;
+            }
+            action := LabelText {
+                width: min(self.preferred-width, parent.width * 0.36);
+                x: parent.width - self.width - 15px; height: parent.height;
+                text: Ui.tr("View entries") + "   ›"; font-size: 14px;
+                font-weight: 700; color: Ui.teal; horizontal-alignment: right;
+            }
+        }
+        private property <length> top: warning.y + warning.height + 10px;
+        private property <length> right-width: clamp(self.width * 0.335, 305px, 490px);
+        FoldersCard {
+            x: 0px; y: parent.top; width: parent.width - parent.right-width - 15px;
+            height: parent.height - self.y;
+        }
+        if MapData.usage : DriveUsageCard {
+            x: parent.width - self.width; y: parent.top; width: parent.right-width;
+            height: parent.height - self.y;
+        }
+        if !MapData.usage : FilesCard {
+            x: parent.width - self.width; y: parent.top; width: parent.right-width;
+            height: parent.height - self.y;
+        }
+    }
+}
+
+export component MapConfirm inherits FocusScope {
+    init => { cancel.focus(); }
+    key-pressed(event) => {
+        if event.text == Key.Escape { MapData.dismiss(); return accept; }
+        return reject;
+    }
+    Rectangle { background: Ui.shade; }
+    TouchArea { clicked => { MapData.dismiss(); } }
+    Card {
+        private property <length> below: note.preferred-height + (MapData.caution ? caution.preferred-height + 8px : 0px);
+        width: min(750px, root.width - 48px);
+        height: min(550px, root.height - 48px, 178px + self.below + MapData.review.length * 50px);
+        TouchArea {}
+        FittedText {
+            x: 24px; width: parent.width - 48px; y: 18px; height: 34px;
+            text: MapData.demo ? Ui.tr("Simulate this cleanup?") : Ui.tr("Move these items to the Trash?");
+            font-size: 24px; font-weight: 700;
+        }
+        LabelText {
+            x: 24px; width: parent.width - 48px; y: 54px; height: 22px;
+            text: MapData.reviewed; color: Ui.muted;
+        }
+        Rectangle { x: 24px; y: 87px; height: 1px; width: parent.width - 48px; background: Ui.line; }
+        items := ListView {
+            x: 24px; y: 88px; width: parent.width - 48px; height: max(50px, parent.height - 174px - parent.below);
+            horizontal-scrollbar-policy: always-off;
+            for row in MapData.review : Rectangle {
+                width: items.visible-width - (items.content-height > items.visible-height ? 14px : 0px); height: 50px;
+                accessible-role: list-item;
+                accessible-label: row.title + "   " + row.detail + "   " + row.amount;
+                LabelText {
+                    x: 0px; y: 4px; width: parent.width - 110px; height: 22px;
+                    text: row.title; font-weight: 600;
+                }
+                LabelText {
+                    x: 0px; y: 26px; width: parent.width - 8px; height: 18px;
+                    text: row.detail; font-size: 12px; color: Ui.muted;
+                }
+                LabelText {
+                    x: parent.width - 108px; y: 4px; width: 100px; height: 22px;
+                    text: row.amount; horizontal-alignment: right; font-weight: 600;
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Ui.line; }
+            }
+        }
+        caution := Text {
+            visible: MapData.caution;
+            x: 24px; width: parent.width - 48px; y: note.y - self.preferred-height - 8px;
+            text: Ui.tr("Some of these belong to apps or games, which may not work without them.");
+            wrap: word-wrap; color: Ui.amber; font-size: 13px; font-weight: 600;
+        }
+        note := Text {
+            x: 24px; width: parent.width - 48px; y: confirm.y - self.preferred-height - 10px;
+            text: MapData.demo ? Ui.tr("This demo leaves your files untouched.")
+                : Ui.tr("SpaceClarity checks again that they are as shown. The space is freed when you empty the Trash.");
+            wrap: word-wrap; color: Ui.muted; font-size: 13px;
+        }
+        cancel := Btn {
+            x: confirm.x - self.width - 12px; width: max(130px, self.preferred-width); y: confirm.y;
+            text: Ui.tr("Cancel");
+            clicked => { MapData.dismiss(); }
+        }
+        confirm := Btn {
+            x: parent.width - self.width - 24px; y: parent.height - self.height - 20px;
+            width: max(210px, self.preferred-width); primary: true;
+            text: MapData.demo ? Ui.tr("Simulate") : Ui.tr("Move to Trash");
+            clicked => { MapData.accept(); }
+        }
+    }
+}

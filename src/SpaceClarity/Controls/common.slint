@@ -1,0 +1,442 @@
+import {
+    Palette, ComboBox as PlainComboBox, LineEdit as PlainLineEdit, SpinBox as PlainSpinBox, TextEdit as PlainTextEdit,
+    ScrollView as PlainScrollView
+} from "std-widgets.slint";
+
+export global Ui {
+    in-out property <int> revision;
+    pure callback translate(string) -> string;
+    public pure function tr(value: string) -> string {
+        if revision < 0 { return value; }
+        return translate(value);
+    }
+    // The font for the language. Without a name, it is the usual one.
+    pure callback language-font() -> string;
+    public pure function font() -> string {
+        if revision < 0 { return ""; }
+        return language-font();
+    }
+    public pure function heading-font() -> string {
+        return font() == "" ? "SpaceClarity Display" : font();
+    }
+    // A whole number, written like every other one in the app.
+    pure callback number(int) -> string;
+    pure callback translate-count(string, string, string) -> string;
+    // A displayed number in its phrase: `one` is the whole phrase for exactly
+    // one, such as "1 file", and `many` the template for any other number.
+    public pure function count(shown: string, one: string, many: string) -> string {
+        if revision < 0 { return shown; }
+        return translate-count(shown, one, many);
+    }
+    in-out property <int> theme: 0;
+    out property <bool> dark: theme == 1;
+    public function apply-theme(mode: int) {
+        theme = mode;
+        Palette.color-scheme = mode == 1 ? ColorScheme.dark : ColorScheme.light;
+    }
+    out property <color> ink: dark ? #eaf5f3 : #17383a;
+    out property <color> muted: dark ? #aec5c3 : #577171;
+    out property <color> teal: dark ? #66e1ca : #08776d;
+    // Rules between parts of a card, and what is left of a bar.
+    out property <color> line: dark ? #34484c : #dbe6e3;
+    // Around buttons, cards and fields, and in a greener tone around those
+    // with a green background.
+    out property <color> outline: dark ? #5a7675 : #b0c6c1;
+    out property <color> green-outline: dark ? #4f7a72 : #a5cac1;
+    out property <color> bg: dark ? #0e191c : #f5f8f7;
+    out property <color> surface: dark ? #19272b : #fff;
+    out property <color> soft: dark ? #203f3e : #e7f5f1;
+    // Over the page behind a dialog.
+    out property <color> shade: dark ? #02090db3 : #0f2a2f66;
+    out property <color> stripe: dark ? #1d2d31 : #f8faf9;
+    out property <color> strong: #17383a;
+    out property <color> accent: #08776d;
+    out property <color> amber: dark ? #ffc572 : #a3660c;
+    out property <color> red: dark ? #ff9f95 : #b84343;
+    out property <color> warning: dark ? #44341d : #fff2db;
+    out property <color> danger-bg: dark ? #482929 : #ffeded;
+    out property <color> success-bg: dark ? #173b32 : #e7f5f1;
+
+}
+
+export component AppLogo inherits Image {
+    source: @image-url("../../../assets/logo.svg");
+}
+
+export component LabelText inherits Text {
+    color: Ui.ink;
+    font-size: 14px;
+    overflow: elide;
+    vertical-alignment: center;
+}
+
+// One line in full. A long translation gets smaller letters, down to seven
+// tenths of the size, before it is cut off.
+export component FittedText inherits Rectangle {
+    in property <string> text;
+    in property <length> font-size: 14px;
+    in property <int> font-weight: 400;
+    in property <color> ink: Ui.ink;
+    in property <TextHorizontalAlignment> horizontal-alignment: left;
+    preferred-width: measure.preferred-width + 1px;
+    preferred-height: measure.preferred-height;
+    measure := Text {
+        visible: false;
+        text: root.text; font-size: root.font-size; font-weight: root.font-weight;
+    }
+    LabelText {
+        x: 0px; y: 0px; width: 100%; height: 100%;
+        text: root.text; font-weight: root.font-weight; color: root.ink;
+        horizontal-alignment: root.horizontal-alignment;
+        font-size: root.font-size * clamp(root.width / max(1px, measure.preferred-width + 1px), 0.7, 1);
+    }
+}
+
+export component Card inherits Rectangle {
+    background: Ui.surface;
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: Ui.outline;
+}
+
+// Slint draws the outline of its own controls so faintly that it can hardly be
+// seen on white. This one covers it. A control in use keeps its own mark.
+component FieldOutline inherits Rectangle {
+    in property <length> radius: 4px;
+    // The height of the line at the bottom that marks a field in use.
+    in property <length> mark;
+    x: 0px; y: 0px; width: 100%; height: 100%;
+    Rectangle {
+        y: 0px; height: root.height - root.mark; clip: true;
+        Rectangle {
+            y: 0px; height: root.height;
+            border-radius: root.radius; border-width: 1px; border-color: Ui.outline;
+        }
+    }
+}
+
+export component ComboBox inherits Rectangle {
+    in property <[string]> model <=> plain.model;
+    in-out property <int> current-index <=> plain.current-index;
+    in property <bool> enabled <=> plain.enabled;
+    callback selected <=> plain.selected;
+    accessible-role: none;
+    forward-focus: plain;
+    plain := PlainComboBox { width: 100%; height: 100%; accessible-label: root.accessible-label; }
+    FieldOutline { radius: 3px; visible: !plain.has-focus; }
+}
+
+export component LineEdit inherits Rectangle {
+    in-out property <string> text <=> plain.text;
+    in property <string> placeholder-text <=> plain.placeholder-text;
+    in property <TextHorizontalAlignment> horizontal-alignment <=> plain.horizontal-alignment;
+    in property <bool> enabled <=> plain.enabled;
+    in property <bool> read-only <=> plain.read-only;
+    callback edited <=> plain.edited;
+    accessible-role: none;
+    forward-focus: plain;
+    plain := PlainLineEdit { width: 100%; height: 100%; accessible-label: root.accessible-label; }
+    FieldOutline { mark: plain.has-focus ? 2px : 0px; }
+}
+
+export component SpinBox inherits Rectangle {
+    in-out property <int> value <=> plain.value;
+    in property <int> minimum <=> plain.minimum;
+    in property <int> maximum <=> plain.maximum;
+    in property <bool> enabled <=> plain.enabled;
+    callback edited <=> plain.edited;
+    accessible-role: none;
+    forward-focus: plain;
+    plain := PlainSpinBox { width: 100%; height: 100%; accessible-label: root.accessible-label; }
+    FieldOutline { mark: plain.has-focus ? 2px : 0px; }
+}
+
+// In dark mode, Slint draws the handle of a scroll bar in a colour that can
+// hardly be seen. This goes over it, in the same place and of the same size.
+component Handle inherits Rectangle {
+    in property <length> room;
+    in property <length> content;
+    in property <length> position;
+    // The pointer is over the bar, which makes the handle wider.
+    in property <bool> pointed;
+    private property <length> track: root.room - 32px;
+    out property <length> breadth: root.pointed ? 6px : 2px;
+    out property <length> size: max(min(16px, root.room), root.track * (root.room / root.content));
+    out property <length> start: 16px + (root.track - root.size) * (-root.position / (root.content - root.room));
+    animate breadth { duration: 150ms; easing: ease-out; }
+    border-radius: root.breadth / 2;
+    background: Ui.outline;
+}
+
+component Handles inherits Rectangle {
+    in property <bool> down;
+    in property <bool> across;
+    in property <length> content-width;
+    in property <length> content-height;
+    in property <length> content-x;
+    in property <length> content-y;
+    in property <bool> pointed;
+    in property <length> pointer-x;
+    in property <length> pointer-y;
+    if Ui.dark && root.down && root.content-height > root.height : Handle {
+        x: root.width - 4px - self.breadth; y: self.start; width: self.breadth; height: self.size;
+        room: root.height; content: root.content-height; position: root.content-y;
+        pointed: root.pointed && root.pointer-x > root.width - 14px && root.pointer-x < root.width;
+    }
+    if Ui.dark && root.across && root.content-width > root.width : Handle {
+        x: self.start; y: root.height - 4px - self.breadth; width: self.size; height: self.breadth;
+        room: root.width; content: root.content-width; position: root.content-x;
+        pointed: root.pointed && root.pointer-y > root.height - 14px && root.pointer-y < root.height;
+    }
+}
+
+export component ScrollView inherits Rectangle {
+    out property <length> visible-width <=> view.visible-width;
+    out property <length> visible-height <=> view.visible-height;
+    in-out property <length> content-width <=> view.content-width;
+    in-out property <length> content-height <=> view.content-height;
+    in-out property <length> content-x <=> view.content-x;
+    in-out property <length> content-y <=> view.content-y;
+    in property <ScrollBarPolicy> vertical-scrollbar-policy <=> view.vertical-scrollbar-policy;
+    in property <ScrollBarPolicy> horizontal-scrollbar-policy <=> view.horizontal-scrollbar-policy;
+    over := TouchArea {
+        enabled: Ui.dark;
+        view := PlainScrollView { width: 100%; height: 100%; @children }
+    }
+    Handles {
+        down: root.vertical-scrollbar-policy != ScrollBarPolicy.always-off;
+        across: root.horizontal-scrollbar-policy != ScrollBarPolicy.always-off;
+        content-width: root.content-width; content-height: root.content-height;
+        content-x: root.content-x; content-y: root.content-y;
+        pointed: over.has-hover; pointer-x: over.mouse-x; pointer-y: over.mouse-y;
+    }
+}
+
+// Slint only makes the rows in view if a component with this name holds them.
+export component ListView inherits ScrollView {
+    @children
+    accessible-role: list;
+    accessible-orientation: Orientation.vertical;
+}
+
+export component TextEdit inherits Rectangle {
+    in-out property <string> text <=> plain.text;
+    in property <TextWrap> wrap <=> plain.wrap;
+    in property <length> font-size <=> plain.font-size;
+    in property <bool> read-only <=> plain.read-only;
+    in-out property <length> content-y <=> plain.content-y;
+    accessible-role: none;
+    forward-focus: plain;
+    public function set-selection-offsets(anchor: int, focus: int) { plain.set-selection-offsets(anchor, focus); }
+    over := TouchArea {
+        enabled: Ui.dark;
+        plain := PlainTextEdit { width: 100%; height: 100%; accessible-label: root.accessible-label; }
+    }
+    Handles {
+        x: 12px; y: 12px; width: plain.visible-width; height: plain.visible-height; down: true;
+        content-height: plain.content-height; content-y: plain.content-y;
+        pointed: over.has-hover; pointer-x: over.mouse-x - self.x; pointer-y: over.mouse-y - self.y;
+    }
+    FieldOutline { mark: plain.has-focus ? 2px : 0px; }
+}
+
+export component Btn inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
+    in property <bool> danger;
+    in property <bool> compact;
+    in property <bool> flat;
+    in property <bool> navigation;
+    out property <length> label-width: measure.preferred-width;
+    // Smaller letters where a row of buttons has too little room.
+    in property <float> text-scale: 1;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    in property <image> icon;
+    in property <bool> has-icon;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: text;
+    accessible-enabled: enabled;
+    accessible-action-default => { if self.enabled { self.clicked(); } }
+    forward-focus: focus;
+    private property <color> base: danger ? #b84343 : primary ? Ui.accent : navigation ? (Ui.dark ? Ui.soft : #f1f8f6) : selected ? Ui.soft : flat ? transparent : Ui.surface;
+    private property <length> pad: compact ? 14px : 20px;
+    preferred-width: measure.preferred-width + 2 * pad + (has-icon ? 26px : 0px);
+    min-width: 32px;
+    horizontal-stretch: 0;
+    height: compact ? 34px : 44px;
+    border-radius: navigation ? 10px : compact ? 8px : 11px;
+    border-width: focus.has-focus ? 2px : 1px;
+    border-color: focus.has-focus ? #49b7a5 : navigation && !primary ? (hit.has-hover ? #74b6a9 : Ui.green-outline) : primary || danger || flat || selected ? transparent : Ui.outline;
+    opacity: enabled ? 1 : 0.48;
+    background: !enabled ? base : hit.pressed ? base.darker(0.17) : hit.has-hover ? (Ui.dark && !primary && !danger ? (flat ? Ui.soft : base.brighter(0.18)) : navigation && !primary ? #dbf1eb : flat ? #e2f1ed : base.darker(0.06)) : base;
+    animate background { duration: 105ms; }
+    measure := Text { visible: false; text: root.text; font-size: root.compact ? 13px : 15px; font-weight: 600; }
+    if root.has-icon : Image {
+        x: max(6px, (parent.width - measure.preferred-width - 26px)/2);
+        colorize: root.navigation ? (root.primary ? white : Ui.teal) : transparent;
+        width: 18px; height: 18px; source: root.icon;
+    }
+    LabelText {
+        x: root.has-icon ? 26px : 0;
+        width: parent.width - self.x;
+        height: 100%; horizontal-alignment: center;
+        text: root.text; font-size: (root.compact ? 13px : 15px) * root.text-scale; font-weight: 600;
+        color: root.primary || root.danger ? white : root.navigation ? (Ui.dark ? Ui.ink : #185750) : root.selected ? Ui.teal : Ui.ink;
+    }
+    hit := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    focus := FocusScope {
+        width: 0px; enabled: root.enabled;
+        key-pressed(e) => {
+            if e.text == " " || e.text == "\n" { root.clicked(); return accept; }
+            return reject;
+        }
+    }
+}
+
+// The line that tells one tab from the next.
+export component TabLine inherits Rectangle {
+    width: 1px;
+    Rectangle { width: 1px; height: min(20px, root.height * 0.6); background: Ui.outline; }
+}
+
+// Tabs beside each other with a line between them. Every name has the same
+// space on both sides. If all of them are too long for the row, their letters
+// get smaller.
+export component TabRow inherits Rectangle {
+    in property <[string]> names;
+    // The number that stands for each tab, where it isn't its position.
+    in property <[int]> values;
+    in property <int> current;
+    callback pick(int);
+    pure function value(tab: int) -> int {
+        return root.values.length > 0 ? root.values[tab] : tab;
+    }
+    all := HorizontalLayout {
+        visible: false; width: self.preferred-width;
+        for name in root.names : Text { text: name; font-size: 13px; font-weight: 600; }
+    }
+    // The least that a tab has besides its name.
+    private property <length> least: 12px;
+    private property <float> scale: clamp((self.width - names.length * root.least) / max(1px, all.preferred-width), 0.8, 1);
+    private property <length> room: max(root.least, (self.width - all.preferred-width * root.scale) / max(1, names.length));
+    HorizontalLayout {
+        x: 0px; y: 0px; width: 100%; height: 100%;
+        for name[i] in root.names : Rectangle {
+            height: root.height; width: tab.label-width * root.scale + root.room;
+            tab := Btn {
+                x: 3px; width: parent.width - 6px; height: 100%; text-scale: root.scale;
+                compact: true; flat: true; selected: root.current == root.value(i); text: name;
+                clicked => { root.pick(root.value(i)); }
+            }
+            if i < root.names.length - 1 : TabLine { x: parent.width - 0.5px; height: 100%; }
+        }
+    }
+}
+
+// Two or three ways to use the same page.
+export component Switch inherits Rectangle {
+    in property <[string]> names;
+    in property <int> current;
+    in property <bool> enabled: true;
+    callback pick(int);
+    width: row.preferred-width + 6px; height: 36px;
+    background: Ui.surface; border-radius: 10px; border-width: 1px; border-color: Ui.outline;
+    row := HorizontalLayout {
+        x: 3px; y: 3px; width: self.preferred-width; height: 30px;
+        for name[i] in root.names : HorizontalLayout {
+            spacing: 3px; padding-right: i < root.names.length - 1 ? 3px : 0px;
+            Btn {
+                height: 30px; compact: true; flat: true; text: name;
+                enabled: root.enabled; selected: root.current == i;
+                clicked => { root.pick(i); }
+            }
+            if i < root.names.length - 1 : TabLine {}
+        }
+    }
+}
+
+// What a switch looks like. Its row says what it is for.
+export component Knob inherits Rectangle {
+    in property <bool> on;
+    width: 38px; height: 22px; border-radius: 11px;
+    background: root.on ? Ui.accent : Ui.surface;
+    border-width: root.on ? 0px : 1.5px; border-color: Ui.muted;
+    animate background { duration: 120ms; }
+    Rectangle {
+        x: root.on ? 19px : 3px; y: 3px; width: 16px; height: 16px; border-radius: 8px;
+        background: root.on ? white : Ui.muted;
+        animate x { duration: 120ms; easing: ease-in-out; }
+    }
+}
+
+// A check box that always shows its row's own state, also after a list uses
+// the row again for something else.
+export component Mark inherits Rectangle {
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    in property <string> label;
+    callback toggle();
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-enabled: root.enabled;
+    accessible-label: root.label;
+    accessible-action-default => { if root.enabled { root.toggle(); } }
+    forward-focus: keys;
+    Rectangle {
+        width: 19px; height: 19px; border-radius: 5px; opacity: root.enabled ? 1 : 0.45;
+        background: root.checked ? Ui.accent : Ui.surface;
+        border-color: root.checked || hit.has-hover || keys.has-focus ? Ui.teal : Ui.muted;
+        border-width: 1.5px;
+        if root.checked : Image {
+            width: 15px; height: 15px; source: @image-url("done-check.svg"); colorize: white;
+        }
+    }
+    if keys.has-focus : Rectangle {
+        width: 27px; height: 27px; border-radius: 7px;
+        border-width: 1px; border-color: Ui.teal;
+    }
+    hit := TouchArea {
+        enabled: root.enabled; mouse-cursor: pointer;
+        clicked => { root.toggle(); }
+    }
+    keys := FocusScope {
+        width: 0px; enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" {
+                root.toggle();
+                return accept;
+            }
+            return reject;
+        }
+    }
+}
+
+// A check mark with its text beside it, on as many lines as that needs.
+export component MarkRow inherits Rectangle {
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    in property <string> text;
+    callback toggle();
+    height: max(30px, caption.preferred-height + 8px);
+    hit := TouchArea {
+        enabled: root.enabled; mouse-cursor: pointer;
+        clicked => { root.toggle(); }
+    }
+    Mark {
+        x: -4px; width: 27px; height: parent.height;
+        checked: root.checked; enabled: root.enabled; label: root.text;
+        toggle => { root.toggle(); }
+    }
+    caption := Text {
+        x: 30px; width: parent.width - self.x; height: parent.height;
+        text: root.text; color: root.enabled ? Ui.ink : Ui.muted; font-size: 13px;
+        wrap: word-wrap; vertical-alignment: center;
+    }
+}
